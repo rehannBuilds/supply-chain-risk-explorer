@@ -1,60 +1,158 @@
 # Supply Chain Risk Explorer
 
-Supply Chain Risk Explorer is an independent educational Flask MVP for checking pinned Python dependencies against publicly available vulnerability records from OSV. It is not an official OpenSSF, BEAR, or GUAC implementation.
+An independent, educational Flask-based tool for identifying known security vulnerabilities in Python project dependencies using the [OSV (Open Source Vulnerabilities) API](https://osv.dev/).
 
-## Problem and features
+> This is an independent project and is not an official implementation of OpenSSF, BEAR, or GUAC.
 
-Project dependency files can contain packages with known security advisories. This tool accepts a `requirements.txt` file or pasted declarations, looks up supported exact pins, and presents the returned records with a transparent severity classification. It includes searchable findings, severity filters, scan history, and JSON/CSV exports.
+## Overview
 
-Supported declaration syntax is intentionally conservative: `package==version`, optionally surrounded by whitespace and followed by a comment. Blank lines and comments are ignored. Editable installs, ranges, extras, URLs, markers, and unpinned packages are reported as unsupported rather than guessed.
+Python applications rely on third-party packages. These dependencies can contain known security vulnerabilities, creating risks for applications and their users.
+
+Supply Chain Risk Explorer helps developers inspect pinned Python dependencies and identify publicly reported vulnerabilities.
+
+## Features
+
+- Upload or paste Python `requirements.txt` declarations.
+- Parse exact pinned dependencies.
+- Query the OSV vulnerability database.
+- Display vulnerability IDs, descriptions, aliases and affected package information when available.
+- Classify severity using available CVSS scores.
+- Search and filter vulnerability findings.
+- Maintain SQLite-based scan history.
+- Export scan reports as JSON and CSV.
+- Handle API errors and unsupported dependency declarations.
 
 ## Architecture
 
-- `app.py`: Flask routes, input limits, and request coordination.
-- `services/dependency_parser.py`: conservative requirements parser.
-- `services/osv_client.py`: timed OSV batch client and response validation.
-- `services/risk_analyzer.py`: result normalization and explicit CVSS classification.
-- `services/report_generator.py`: JSON and CSV serialization.
-- `database/models.py`: SQLite schema and persistence.
-- `templates/`, `static/`: server-rendered UI and small vanilla JavaScript enhancements.
-- `tests/`: offline pytest coverage using mocked OSV responses at the application boundary.
+| Component | Responsibility |
+|---|---|
+| Flask | Web application and routing |
+| Dependency Parser | Extract package names and versions |
+| OSV Client | Communicate with OSV API |
+| Risk Analyzer | Normalize vulnerability information and classify severity |
+| SQLite | Persist scan history |
+| Report Generator | Generate JSON and CSV exports |
+| Pytest | Automated testing |
 
-## OSV integration and risk classification
+## Technology Stack
 
-For each dependency, the app sends a PyPI package name and exact version in one POST to `https://api.osv.dev/v1/querybatch`. Requests have a 12-second timeout. API/network errors and rate limiting are reported without exposing tracebacks. OSV vulnerability IDs, summaries, details, aliases, affected data, and references are displayed as returned. Missing fields read “Not available.”
+- Python
+- Flask
+- SQLite
+- OSV API
+- HTML, CSS and JavaScript
+- Pytest
 
-The severity badge is the application's own classification. It uses the highest valid numeric CVSS score in the OSV `severity` field: Critical at 9.0+, High at 7.0+, Medium at 4.0+, Low below 4.0, and Unknown when no usable score exists. It does not infer scores from labels or invent severity.
+## How It Works
+
+1. The user provides a Python requirements file.
+2. The parser extracts supported package declarations.
+3. The application queries OSV using package names and exact versions.
+4. Returned vulnerability records are normalized.
+5. Available CVSS scores are used for severity classification.
+6. Results are displayed on the dashboard and stored in SQLite.
+7. Users can export reports in JSON or CSV format.
+
+## Supported Requirements Format
+
+Currently supports exact pinned declarations:
+
+```txt
+Flask==3.1.0
+requests==2.28.0
+urllib3==1.26.5
+```
+
+Unsupported formats such as version ranges, editable installs, URLs, extras and environment markers are reported rather than guessed.
 
 ## Installation
 
-Requires Python 3.10 or later and network access for real scans.
+Requires Python 3.10 or later and an internet connection for live vulnerability scans.
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/rehannBuilds/supply-chain-risk-explorer.git
+cd supply-chain-risk-explorer
+```
+
+### 2. Create a virtual environment
+
+```bash
+python -m venv .venv
+```
+
+### 3. Activate it
+
+Windows PowerShell:
 
 ```powershell
-py -m venv .venv
-.venv\Scripts\Activate.ps1
+.\.venv\Scripts\Activate.ps1
+```
+
+macOS/Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+### 4. Install dependencies
+
+```bash
 python -m pip install -r requirements.txt
 ```
 
-On macOS/Linux, activate with `source .venv/bin/activate`.
+## Running the Application
 
-## Run
-
-```powershell
+```bash
 python app.py
 ```
 
-Open `http://127.0.0.1:5000`. Paste declarations, upload a `.txt` file, or load the provided sample. The sample versions are real dependency pins, but no sample vulnerability findings are embedded; findings appear only when OSV returns them. Scan metadata and normalized findings are stored in `scre.db` next to the app by default. Set `DATABASE_PATH` to choose another SQLite file. Uploaded source files are not stored.
+Open:
 
-## Tests
+http://127.0.0.1:5000
 
-```powershell
-pytest -q
+Upload a requirements file or paste dependency declarations into the dashboard to start a scan.
+
+## Running Tests
+
+```bash
+python -m pytest -v
 ```
 
-Tests use mocked lookup results and do not call the live OSV service.
+Tests use mocked OSV responses and do not require live API access.
 
-## Limitations and future work
+## Severity Classification
 
-This MVP handles only exact pinned PyPI requirements and does not resolve dependency trees, evaluate environment markers, identify reachability, or calculate exploitability. OSV results depend on upstream coverage and availability. SQLite currently retains scan results indefinitely, so deployments should define a retention policy. Useful next steps include lockfile formats, background scans for large inputs, scan deletion/retention controls, pagination, and richer provenance for severity sources.
+The application uses available numeric CVSS scores:
 
-This is an independent educational project and does not claim affiliation with or implementation of OpenSSF, BEAR, or GUAC.
+| CVSS Score | Classification |
+|---|---|
+| 9.0–10.0 | Critical |
+| 7.0–8.9 | High |
+| 4.0–6.9 | Medium |
+| Below 4.0 | Low |
+| No usable score | Unknown |
+
+Unknown does not mean safe. It means a usable CVSS score was unavailable.
+
+## Current Limitations
+
+- Supports exact pinned PyPI dependencies only.
+- Does not resolve complete dependency trees.
+- Does not assess exploitability or code reachability.
+- Vulnerability coverage depends on upstream OSV records.
+- Does not currently provide enterprise-grade security analysis.
+
+## Future Improvements
+
+- Support additional dependency file formats.
+- Improve vulnerability metadata normalization.
+- Add dependency tree analysis.
+- Introduce vulnerability remediation recommendations.
+- Improve severity and risk visualization.
+- Add background scanning for larger projects.
+
+## Disclaimer
+
+This project is an independent educational MVP intended to explore Python development, dependency analysis and open-source software security. It should not be treated as a replacement for professional security auditing.
